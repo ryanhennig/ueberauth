@@ -78,6 +78,14 @@ defmodule Ueberauth.Strategy.FacebookTest do
 
   defp oauth2_get_token!(client, code: "fetch_error_code"), do: token(client, "fetch_error_token")
 
+  defp oauth2_get_token!(client, code: "unauthorized_code"),
+    do: token(client, "unauthorized_token")
+
+  defp oauth2_get_token!(client, code: "empty_error_code"), do: token(client, "empty_error_token")
+
+  defp oauth2_get_token!(client, code: "server_error_code"),
+    do: token(client, "server_error_token")
+
   defp oauth2_get_token!(client, code: "token_error_code"),
     do:
       token(client, %{"error" => "invalid_grant", "error_description" => "The code has expired"})
@@ -105,6 +113,22 @@ defmodule Ueberauth.Strategy.FacebookTest do
 
   defp oauth2_get(%{token: %{access_token: "uid_token"}}, _path),
     do: response(%{"id" => "wrong", "custom_id" => "1234_daphne", "name" => "Daphne Blake"})
+
+  # oauth2 returns non-2xx responses as {:error, %OAuth2.Response{}}
+  defp oauth2_get(%{token: %{access_token: "unauthorized_token"}}, _path),
+    do:
+      {:error,
+       %OAuth2.Response{
+         status_code: 401,
+         body: %{"error" => %{"message" => "Invalid OAuth access token."}}
+       }}
+
+  # A non-JSON error page arrives as a binary body
+  defp oauth2_get(%{token: %{access_token: "empty_error_token"}}, _path),
+    do: {:error, %OAuth2.Response{status_code: 500, body: ""}}
+
+  defp oauth2_get(%{token: %{access_token: "server_error_token"}}, _path),
+    do: {:error, %OAuth2.Response{status_code: 500, body: %{"error" => %{"message" => "boom"}}}}
 
   defp oauth2_get(%{token: %{access_token: "fetch_error_token"}}, _path),
     do: {:error, %OAuth2.Error{reason: :timeout}}
@@ -348,6 +372,33 @@ defmodule Ueberauth.Strategy.FacebookTest do
 
       assert %Ueberauth.Failure{
                errors: [%Ueberauth.Failure.Error{message_key: "get_token_error"}]
+             } = failure
+    end
+
+    test "fails with token/unauthorized when the user request returns a 401", ctx do
+      assert %Plug.Conn{assigns: %{ueberauth_failure: failure}} =
+               Ueberauth.call(callback_conn("unauthorized_code", ctx), Ueberauth.init([]))
+
+      assert %Ueberauth.Failure{
+               errors: [%Ueberauth.Failure.Error{message_key: "token", message: "unauthorized"}]
+             } = failure
+    end
+
+    test "fails with an OAuth2 error when the user request returns another error status", ctx do
+      assert %Plug.Conn{assigns: %{ueberauth_failure: failure}} =
+               Ueberauth.call(callback_conn("server_error_code", ctx), Ueberauth.init([]))
+
+      assert %Ueberauth.Failure{
+               errors: [%Ueberauth.Failure.Error{message_key: "OAuth2", message: "boom"}]
+             } = failure
+    end
+
+    test "falls back to the HTTP status when the error response has no Graph error", ctx do
+      assert %Plug.Conn{assigns: %{ueberauth_failure: failure}} =
+               Ueberauth.call(callback_conn("empty_error_code", ctx), Ueberauth.init([]))
+
+      assert %Ueberauth.Failure{
+               errors: [%Ueberauth.Failure.Error{message_key: "OAuth2", message: "HTTP 500"}]
              } = failure
     end
 
