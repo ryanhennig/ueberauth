@@ -39,6 +39,12 @@ defmodule Ueberauth.Strategy.Apple.OAuthTest do
       assert client.redirect_uri == "https://my-app.example.com/cb"
     end
 
+    test "call options take precedence over application config" do
+      client = OAuth.client(client_id: "com.example.override", client_secret: "override-secret")
+      assert client.client_id == "com.example.override"
+      assert client.client_secret == "override-secret"
+    end
+
     test "falls back to call options when config does not set a value", %{original: original} do
       Application.put_env(:ueberauth, OAuth, Keyword.delete(original, :client_id))
 

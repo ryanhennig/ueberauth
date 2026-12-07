@@ -490,6 +490,13 @@ defmodule Ueberauth.Strategy.AppleTest do
       refute redirect_location(conn) =~ "state="
     end
 
+    test "uses client_id and client_secret from strategy options", %{conn: conn} do
+      conn = put_strategy_options(conn, client_id: "com.example.other", client_secret: "secret")
+      conn = Apple.handle_request!(conn)
+
+      assert redirect_location(conn) =~ "client_id=com.example.other"
+    end
+
     test "requests the code and id_token response type", %{conn: conn} do
       conn = Apple.handle_request!(conn)
       assert redirect_location(conn) =~ "response_type=code+id_token"
