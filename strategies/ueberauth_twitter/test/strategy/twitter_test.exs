@@ -75,6 +75,26 @@ defmodule Ueberauth.Strategy.TwitterTest do
 
       auth =~ ~s(oauth_verifier="api_error_verifier") ->
         text("oauth_token=api_error_token&oauth_token_secret=s")
+
+      auth =~ ~s(oauth_verifier="rejected_verifier") ->
+        {:ok, %HTTPoison.Response{status_code: 401, body: "nope", headers: []}}
+
+      auth =~ ~s(oauth_verifier="expired_verifier") ->
+        json(403, %{"errors" => [%{"message" => "Expired", "code" => 89}]})
+
+      auth =~ ~s(oauth_verifier="timeout_verifier") ->
+        {:error, %HTTPoison.Error{reason: :timeout}}
+
+      auth =~ ~s(oauth_verifier="server_error_verifier") ->
+        {:ok, %HTTPoison.Response{status_code: 500, body: "oops", headers: []}}
+
+      auth =~ ~s(oauth_verifier="html_forbidden_verifier") ->
+        {:ok,
+         %HTTPoison.Response{
+           status_code: 403,
+           body: "<html>Forbidden</html>",
+           headers: [{"content-type", "text/html"}]
+         }}
     end
   end
 
@@ -233,6 +253,26 @@ defmodule Ueberauth.Strategy.TwitterTest do
                failure.errors
 
       refute Map.has_key?(conn.assigns, :ueberauth_auth)
+    end
+
+    for {verifier, key, message} <- [
+          {"rejected_verifier", "token", ~s(401: "nope")},
+          {"expired_verifier", "token", "Expired (Code 89)"},
+          {"timeout_verifier", "token", "timeout"},
+          {"server_error_verifier", "token", "unexpected response from Twitter"},
+          {"html_forbidden_verifier", "token", "unexpected response from Twitter"}
+        ] do
+      test "failed token exchange (#{verifier}) is reported as a failure", %{
+        csrf_conn: csrf_conn,
+        csrf_state: csrf_state
+      } do
+        conn = callback(%{oauth_verifier: unquote(verifier), state: csrf_state}, csrf_conn)
+
+        assert %Plug.Conn{assigns: %{ueberauth_failure: failure}} = conn
+
+        assert [%Ueberauth.Failure.Error{message_key: unquote(key), message: unquote(message)}] =
+                 failure.errors
+      end
     end
 
     test "401 from verify_credentials is reported as unauthorized", %{
