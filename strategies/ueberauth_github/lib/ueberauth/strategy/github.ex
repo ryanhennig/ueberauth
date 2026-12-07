@@ -212,7 +212,7 @@ defmodule Ueberauth.Strategy.Github do
   defp fetch_uid("email", conn) do
     # private email will not be available as :email and must be fetched
     allow_private_emails = Keyword.get(options(conn), :allow_private_emails, false)
-    fetch_email!(conn.private.github_user.user, allow_private_emails)
+    fetch_email!(conn.private.github_user, allow_private_emails)
   end
 
   defp fetch_uid(field, conn) do
