@@ -379,6 +379,26 @@ defmodule Ueberauth.Strategy.AppleTest do
              } = Apple.info(conn)
     end
 
+    test "ignores a malformed user param", %{conn: conn, token: token} do
+      conn = %{conn | params: Map.merge(conn.params, %{"id_token" => token, "user" => "{oops"})}
+      conn = Apple.handle_callback!(conn)
+
+      refute conn.assigns[:ueberauth_failure]
+
+      assert conn.private[:apple_user] == %{
+               "email" => "email-abc123@privaterelay.appleid.com",
+               "uid" => "uid-abc123"
+             }
+    end
+
+    test "ignores a user param that is not a JSON object", %{conn: conn, token: token} do
+      conn = %{conn | params: Map.merge(conn.params, %{"id_token" => token, "user" => "[1]"})}
+      conn = Apple.handle_callback!(conn)
+
+      refute conn.assigns[:ueberauth_failure]
+      assert conn.private[:apple_user]["uid"] == "uid-abc123"
+    end
+
     test "handles a token without an email claim", %{conn: conn} do
       token = sign_id_token(%{}, ["email"])
       conn = %{conn | params: %{conn.params | "id_token" => token}}
