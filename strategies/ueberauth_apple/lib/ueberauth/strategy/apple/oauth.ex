@@ -29,8 +29,8 @@ defmodule Ueberauth.Strategy.Apple.OAuth do
 
     opts =
       @defaults
-      |> Keyword.merge(opts)
       |> Keyword.merge(config)
+      |> Keyword.merge(opts)
       |> resolve_values()
       |> generate_secret()
 
