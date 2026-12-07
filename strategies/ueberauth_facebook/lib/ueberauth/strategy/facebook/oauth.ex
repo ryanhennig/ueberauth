@@ -8,6 +8,12 @@ defmodule Ueberauth.Strategy.Facebook.OAuth do
         client_id: System.get_env("FACEBOOK_APP_ID"),
         client_secret: System.get_env("FACEBOOK_APP_SECRET")
 
+  The authorization code and client secret are sent in the body of a `POST`
+  request to the token endpoint, as RFC 6749 section 3.2 requires, so they
+  stay out of the request URL and out of URL-based access logs. To keep the
+  old behavior, set `token_method: :get` in the
+  `config :ueberauth, Ueberauth.Strategy.Facebook.OAuth` block above.
+
   """
   use OAuth2.Strategy
 
@@ -16,7 +22,7 @@ defmodule Ueberauth.Strategy.Facebook.OAuth do
     site: "https://graph.facebook.com",
     authorize_url: "https://www.facebook.com/dialog/oauth",
     token_url: "/v2.8/oauth/access_token",
-    token_method: :get
+    token_method: :post
   ]
 
   @doc """
