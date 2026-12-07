@@ -116,6 +116,26 @@ defmodule Ueberauth.Strategy.Apple.TokenTest do
       assert {:error, :no_matching_key} = Token.payload(token, @opts)
     end
 
+    test "rejects a token without a kid header" do
+      token =
+        UeberauthApple.Keys.private_key()
+        |> JOSE.JWT.sign(%{"alg" => "RS256"}, claims())
+        |> JOSE.JWS.compact()
+        |> elem(1)
+
+      assert {:error, :no_matching_key} = Token.payload(token, @opts)
+    end
+
+    test "rejects a malformed token" do
+      assert {:error, :invalid_token} = Token.payload("not-a-jwt", @opts)
+      assert {:error, :invalid_token} = Token.payload("a.b.c", @opts)
+      assert {:error, :invalid_token} = Token.payload("", @opts)
+    end
+
+    test "rejects a token with a valid header and a garbage payload" do
+      assert {:error, :invalid_token} = Token.payload(garbage_payload_token(), @opts)
+    end
+
     test "propagates a failure to fetch keys" do
       stub(UeberauthApple.Keys, :public_keys, fn -> {:error, :request_error} end)
 
@@ -192,6 +212,15 @@ defmodule Ueberauth.Strategy.Apple.TokenTest do
 
       assert {:error, :invalid_keys} = Token.fetch_public_keys()
     end
+  end
+
+  defp garbage_payload_token do
+    header =
+      %{"alg" => "RS256", "kid" => "key-abc123"}
+      |> Jason.encode!()
+      |> Base.url_encode64(padding: false)
+
+    Enum.join([header, Base.url_encode64("garbage", padding: false), "c2ln"], ".")
   end
 
   defp now, do: DateTime.utc_now() |> DateTime.to_unix()

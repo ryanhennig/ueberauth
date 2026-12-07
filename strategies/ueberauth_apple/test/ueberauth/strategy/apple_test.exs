@@ -455,6 +455,40 @@ defmodule Ueberauth.Strategy.AppleTest do
       assert [%{message_key: "no_matching_key"}] = conn.assigns.ueberauth_failure.errors
     end
 
+    test "reports an id_token without a kid header", %{conn: conn} do
+      token =
+        UeberauthApple.Keys.private_key()
+        |> JOSE.JWT.sign(%{"alg" => "RS256"}, %{"aud" => "com.example.my-app"})
+        |> JOSE.JWS.compact()
+        |> elem(1)
+
+      conn = %{conn | params: %{conn.params | "id_token" => token}}
+      conn = Apple.handle_callback!(conn)
+
+      assert [%{message_key: "no_matching_key"}] = conn.assigns.ueberauth_failure.errors
+    end
+
+    test "reports an id_token with a valid header and a garbage payload", %{conn: conn} do
+      header =
+        %{"alg" => "RS256", "kid" => "key-abc123"}
+        |> Jason.encode!()
+        |> Base.url_encode64(padding: false)
+
+      token = Enum.join([header, Base.url_encode64("garbage", padding: false), "c2ln"], ".")
+
+      conn = %{conn | params: %{conn.params | "id_token" => token}}
+      conn = Apple.handle_callback!(conn)
+
+      assert [%{message_key: "invalid_token"}] = conn.assigns.ueberauth_failure.errors
+    end
+
+    test "reports a malformed id_token", %{conn: conn} do
+      conn = %{conn | params: %{conn.params | "id_token" => "not-a-jwt"}}
+      conn = Apple.handle_callback!(conn)
+
+      assert [%{message_key: "invalid_token"}] = conn.assigns.ueberauth_failure.errors
+    end
+
     test "reports a failure to fetch Apple's public keys", %{conn: conn, token: token} do
       stub(UeberauthApple.Keys, :public_keys, fn -> {:error, :request_error} end)
 
