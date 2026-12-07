@@ -160,9 +160,21 @@ defmodule Ueberauth.Strategy.Facebook do
       when status_code in 200..399 ->
         put_private(conn, :facebook_user, user)
 
+      {:error, %OAuth2.Response{status_code: 401}} ->
+        set_errors!(conn, [error("token", "unauthorized")])
+
+      {:error, %OAuth2.Response{status_code: status_code, body: body}} ->
+        set_errors!(conn, [error("OAuth2", response_error_message(status_code, body))])
+
       {:error, %OAuth2.Error{reason: reason}} ->
         set_errors!(conn, [error("OAuth2", reason)])
     end
+  end
+
+  defp response_error_message(status_code, body) do
+    graph_message = if is_map(body), do: get_in(body, ["error", "message"])
+
+    if is_binary(graph_message), do: graph_message, else: "HTTP #{status_code}"
   end
 
   defp user_query(conn, token, config) do
