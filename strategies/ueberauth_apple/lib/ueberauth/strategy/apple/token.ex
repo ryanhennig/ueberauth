@@ -40,7 +40,7 @@ defmodule Ueberauth.Strategy.Apple.Token do
     with {:ok, keys} <- apply(key_mod, key_fun, key_args),
          {:ok, key} <- choose_key(keys, id_token),
          {true, %JOSE.JWT{fields: fields}, _jws} <-
-           JOSE.JWT.verify_strict(key, [key["alg"]], id_token),
+           verify(key, id_token),
          {:ok, validated_fields} <- validate_claims(fields, opts) do
       {:ok, validated_fields}
     else
@@ -65,14 +65,36 @@ defmodule Ueberauth.Strategy.Apple.Token do
     end
   end
 
-  @spec choose_key([public_key], t) :: {:ok, public_key} | {:error, :no_matching_key}
-  defp choose_key(keys, id_token) do
-    %JOSE.JWS{fields: %{"kid" => kid}} = JOSE.JWT.peek_protected(id_token)
-
-    case Enum.find(keys, fn x -> x["kid"] == kid end) do
-      nil -> {:error, :no_matching_key}
-      key -> {:ok, key}
+  # JOSE returns {:error, reason} (e.g. {:invalid_byte, 103}) when the payload cannot be decoded.
+  @spec verify(public_key, t) :: tuple
+  defp verify(key, id_token) do
+    case JOSE.JWT.verify_strict(key, [key["alg"]], id_token) do
+      {:error, _reason} -> {:error, :invalid_token}
+      result -> result
     end
+  end
+
+  @spec choose_key([public_key], t) ::
+          {:ok, public_key} | {:error, :invalid_token | :no_matching_key}
+  defp choose_key(keys, id_token) do
+    with {:ok, kid} <- peek_kid(id_token),
+         key when not is_nil(key) <- Enum.find(keys, fn x -> x["kid"] == kid end) do
+      {:ok, key}
+    else
+      nil -> {:error, :no_matching_key}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # JOSE raises on tokens that are not a well-formed JWS, so treat those as invalid.
+  @spec peek_kid(t) :: {:ok, String.t()} | {:error, :invalid_token | :no_matching_key}
+  defp peek_kid(id_token) do
+    case JOSE.JWT.peek_protected(id_token) do
+      %JOSE.JWS{fields: %{"kid" => kid}} when is_binary(kid) -> {:ok, kid}
+      %JOSE.JWS{} -> {:error, :no_matching_key}
+    end
+  rescue
+    _ -> {:error, :invalid_token}
   end
 
   @spec validate_claims(map, keyword) :: {:ok, map} | {:error, term}
