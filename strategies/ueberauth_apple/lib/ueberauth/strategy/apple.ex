@@ -135,7 +135,13 @@ defmodule Ueberauth.Strategy.Apple do
 
   # Only the first login callback has user information; subsequent callbacks do not.
   @spec extract_user(map) :: map
-  defp extract_user(%{"user" => user}), do: Ueberauth.json_library().decode!(user)
+  defp extract_user(%{"user" => user}) when is_binary(user) do
+    case Ueberauth.json_library().decode(user) do
+      {:ok, %{} = decoded} -> decoded
+      _ -> %{}
+    end
+  end
+
   defp extract_user(_params), do: %{}
 
   # Apple does not always send the email address
