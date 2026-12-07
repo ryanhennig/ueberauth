@@ -29,8 +29,17 @@ defmodule Ueberauth.Strategy.Twitter do
     token = get_session(conn, :twitter_token)
 
     case OAuth.access_token(token, oauth_verifier) do
-      {:ok, access_token} -> fetch_user(conn, access_token)
-      {:error, error} -> set_errors!(conn, [error(error.code, error.reason)])
+      {:ok, access_token} ->
+        fetch_user(conn, access_token)
+
+      {:error, %OAuth.ApiError{} = api_error} ->
+        set_errors!(conn, [error("token", Exception.message(api_error))])
+
+      {:error, reason} when is_binary(reason) ->
+        set_errors!(conn, [error("token", reason)])
+
+      {:error, _unexpected_response} ->
+        set_errors!(conn, [error("token", "unexpected response from Twitter")])
     end
   end
 
