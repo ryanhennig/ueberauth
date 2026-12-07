@@ -338,6 +338,13 @@ defmodule Ueberauth.Strategy.GithubTest do
 
       assert auth.uid == "uid_login"
     end
+
+    test "uid_field: :email resolves the email address", ctx do
+      assert %Plug.Conn{assigns: %{ueberauth_auth: auth}} =
+               callback("success_code", ctx, uid_field: :email)
+
+      assert auth.uid == "primary@example.com"
+    end
   end
 
   describe "email selection" do
