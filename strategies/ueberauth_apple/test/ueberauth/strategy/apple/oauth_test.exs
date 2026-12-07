@@ -139,6 +139,26 @@ defmodule Ueberauth.Strategy.Apple.OAuthTest do
     end
   end
 
+  describe "get_access_token/2 failures" do
+    test "returns an error tuple on transport failure" do
+      expect(OAuth2.Client, :get_token, fn _client, _params ->
+        {:error, %OAuth2.Error{reason: :econnrefused}}
+      end)
+
+      assert {:error, {"request_error", "error requesting token"}} =
+               OAuth.get_access_token(code: "c")
+    end
+
+    test "returns an error tuple when the error body is not a map" do
+      expect(OAuth2.Client, :get_token, fn _client, _params ->
+        {:error, %OAuth2.Response{status_code: 502, body: "<html>Bad Gateway</html>"}}
+      end)
+
+      assert {:error, {"request_error", "error requesting token"}} =
+               OAuth.get_access_token(code: "c")
+    end
+  end
+
   describe "get/4" do
     test "sends the client secret as a param with the token" do
       token = %OAuth2.AccessToken{access_token: "access-abc123"}

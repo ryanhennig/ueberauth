@@ -416,6 +416,18 @@ defmodule Ueberauth.Strategy.AppleTest do
       refute conn.private[:apple_token]
     end
 
+    test "reports a transport failure from the token endpoint", %{conn: conn, token: token} do
+      expect(OAuth2.Client, :get_token, fn _client, _params ->
+        {:error, %OAuth2.Error{reason: :econnrefused}}
+      end)
+
+      conn = %{conn | params: %{conn.params | "id_token" => token}}
+      conn = Apple.handle_callback!(conn)
+
+      assert [%{message_key: "request_error", message: "error requesting token"}] =
+               conn.assigns.ueberauth_failure.errors
+    end
+
     test "reports the error message sent by Apple", %{conn: conn} do
       conn = %{conn | params: %{"error" => "user_cancelled_authorize"}}
       conn = Apple.handle_callback!(conn)
