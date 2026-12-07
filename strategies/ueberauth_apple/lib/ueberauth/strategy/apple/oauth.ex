@@ -62,6 +62,9 @@ defmodule Ueberauth.Strategy.Apple.OAuth do
 
       {:error, %{body: %{"error" => error}}} ->
         {:error, {error, "error requesting token"}}
+
+      {:error, _reason} ->
+        {:error, {"request_error", "error requesting token"}}
     end
   end
 
